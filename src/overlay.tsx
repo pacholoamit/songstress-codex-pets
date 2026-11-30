@@ -51,6 +51,12 @@ songstress.hooks.onMessage((message) => {
   if (isChoiceMessage(message)) change({ prefs: message.prefs, pet: message.pet, known: true })
 })
 
+// The app may start this code again while the pet shows (Songstress 0.56.0
+// on the web did so after a page load and at a song change): the pet then
+// stays as the code that stopped last drew it until it is drawn anew. So the
+// code asks for it to be drawn anew each time it starts, with what it reads.
+songstress.ui.refresh({ overlay: 'pet' }).catch(() => undefined)
+
 /** The member's choice, from the store, when the server has not told it yet. */
 async function readChoice(): Promise<void> {
   const [prefs, own] = await Promise.all([songstress.storage.get(KEYS.prefs), songstress.storage.get(KEYS.pets)])

@@ -142,3 +142,8 @@ it('reads the choice from the store when it starts, a pet of the member’s own 
   const pet = await host.mount('overlay', 'pet')
   await vi.waitFor(() => expect(spriteIn(pet.tree)?.source).toEqual({ file: 'pets/pet-luna/spritesheet.webp' }))
 })
+
+it('asks the app to draw it anew each time its code starts', async () => {
+  await start()
+  expect(host.calls.filter((call) => call.member === 'ui.refresh').map((call) => call.args)).toEqual([[{ overlay: 'pet' }]])
+})
