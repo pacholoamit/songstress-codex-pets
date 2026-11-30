@@ -12,8 +12,8 @@ let host: MockHost
 const one = song('s1')
 const two = song('s2')
 
-async function start(answers?: Record<string, (...args: never[]) => unknown>) {
-  host = createMockHost({ manifest, side: 'client', player: { queue: [one, two], index: 0, playing: false }, answers })
+async function start(answers?: Record<string, (...args: never[]) => unknown>, plays = false) {
+  host = createMockHost({ manifest, side: 'client', player: { queue: [one, two], index: 0, playing: plays }, answers })
   vi.resetModules()
   await import('./overlay')
 }
@@ -21,6 +21,14 @@ async function start(answers?: Record<string, (...args: never[]) => unknown>) {
 /** Moves the clock past whatever plays once. */
 function later() {
   vi.setSystemTime(Date.now() + 5000)
+}
+
+/** The pet shows: it reads what plays, waves hello, and is done waving. */
+async function appears() {
+  const pet = await host.mount('overlay', 'pet')
+  await vi.waitFor(() => expect(spriteIn(pet.tree)?.row).toBe(row('waving')))
+  later()
+  return pet
 }
 
 beforeEach(() => {
@@ -45,8 +53,7 @@ it('waves hello as it appears, then idles while nothing plays', async () => {
 
 it('runs while a song plays, and idles at a pause', async () => {
   await start()
-  const pet = await host.mount('overlay', 'pet')
-  later()
+  const pet = await appears()
   await host.emit('onPlay', one, player(one))
   await vi.waitFor(() => expect(spriteIn(pet.tree)).toMatchObject({ row: row('running'), loop: true, frames: 6 }))
   await host.emit('onPause', one, player(one, false))
@@ -68,9 +75,8 @@ it('waves once at a new song, then goes on running', async () => {
 
 it('jumps when the member likes the song playing, not another', async () => {
   await start()
-  const pet = await host.mount('overlay', 'pet')
+  const pet = await appears()
   await host.emit('onPlay', one, player(one))
-  later()
   await host.emit('onFavorite', { type: 'song', song: two }, { userId: 'member', favorite: true, at: '2026-12-01T10:00:00Z' })
   await host.emit('onFavorite', { type: 'song', song: one }, { userId: 'member', favorite: false, at: '2026-12-01T10:00:01Z' })
   await vi.waitFor(() => expect(spriteIn(pet.tree)?.row).toBe(row('running')))
@@ -80,8 +86,7 @@ it('jumps when the member likes the song playing, not another', async () => {
 
 it('waits while a song loads, and runs once it sounds', async () => {
   await start()
-  const pet = await host.mount('overlay', 'pet')
-  later()
+  const pet = await appears()
   await host.emit('onPlay', one, player(one))
   await host.emit('onPlaybackState', 'waiting', one)
   await vi.waitFor(() => expect(spriteIn(pet.tree)?.row).toBe(row('waiting')))
@@ -143,7 +148,25 @@ it('reads the choice from the store when it starts, a pet of the member’s own 
   await vi.waitFor(() => expect(spriteIn(pet.tree)?.source).toEqual({ file: 'pets/pet-luna/spritesheet.webp' }))
 })
 
-it('asks the app to draw it anew each time its code starts', async () => {
+it('started again in the middle of a song, runs at once and jumps at a like', async () => {
+  // The app may start the code again at any time (a permission given again,
+  // code that stopped answering); the first it hears may be a hook, before
+  // the pet shows. What plays is read when the pet appears.
+  await start(undefined, true)
+  try {
+    await host.emit('onProgress', 12, player(one))
+  } catch {
+    // Nothing listens before the pet shows: the hook is heard by no one.
+  }
+  const pet = await host.mount('overlay', 'pet')
+  await vi.waitFor(() => expect(spriteIn(pet.tree)).toMatchObject({ row: row('waving'), then: { row: row('running') } }))
+  later()
+  await host.emit('onFavorite', { type: 'song', song: one }, { userId: 'member', favorite: true, at: '2026-12-01T10:00:00Z' })
+  await vi.waitFor(() => expect(spriteIn(pet.tree)).toMatchObject({ row: row('jumping'), loop: false, then: { row: row('running') } }))
+})
+
+it('asks the app to draw nothing anew: the app draws it each time it shows', async () => {
   await start()
-  expect(host.calls.filter((call) => call.member === 'ui.refresh').map((call) => call.args)).toEqual([[{ overlay: 'pet' }]])
+  await host.mount('overlay', 'pet')
+  expect(host.calls.filter((call) => call.member === 'ui.refresh')).toEqual([])
 })

@@ -3,92 +3,100 @@
 // plays what the player tells this app (mood.ts): running while a song plays,
 // idle when paused, waving at a new song, jumping at a like, waiting while a
 // song loads, failed when one cannot play. A member who listens privately
-// tells it nothing, and it idles. Its pet, size and showing are the member's
-// choice, read from the store and told again by the server when the Pets page
-// changes it.
+// tells it nothing, and it idles.
+//
+// Everything it shows is read when it appears, each time its code starts (the
+// app may start it again at any time): the player through usePlayer(), the
+// member's choice of pet, size and showing through useStored(), which the
+// server tells again when the Pets page changes it. Only the moves that play
+// once come from hooks, and a start loses nothing but one of those.
 
 import { songstress } from 'songstress/client'
-import { HStack, Spacer, Sprite, Stack, useEffect, useState } from 'songstress/ui'
+import { HStack, Spacer, Sprite, Stack, useEffect, usePlayer, useReducer, useState, useStored } from 'songstress/ui'
 import { CELL } from './format'
-import { RESTING, nextMood, playing, type Mood, type MoodEvent } from './mood'
-import { BUILT_IN, DEFAULT_PREFS, KEYS, chosenPet, isChoiceMessage, readOwnPets, readPrefs, type Pet, type Prefs } from './pets'
+import { RESTING, nextMood, playing, type Loop, type Mood, type MoodEvent } from './mood'
+import { KEYS, chosenPet, isChoiceMessage, readOwnPets, readPrefs, type ChoiceMessage } from './pets'
 
-interface Seen {
-  mood: Mood
-  /** Whether the player told anything yet. */
-  told: boolean
-  prefs: Prefs
-  pet: Pet
-  /** Whether the choice was read from the store, or told by the server. */
-  known: boolean
+const moodAfter = (mood: Mood, event: MoodEvent): Mood => nextMood(mood, event, Date.now())
+
+/** A song that is loading, or that could not play: the pet waits, or rests,
+ * until it sounds. */
+interface Held {
+  song: string | null
+  state: 'waiting' | 'failed'
 }
 
-// What this app's code has seen, while it runs: the one overlay mount reads
-// it, the hooks below change it.
-let seen: Seen = { mood: RESTING, told: false, prefs: DEFAULT_PREFS, pet: BUILT_IN[0], known: false }
-const watchers = new Set<() => void>()
-
-function change(next: Partial<Seen>): void {
-  seen = { ...seen, ...next }
-  for (const watcher of watchers) watcher()
+/** The loop the pet plays, from the player as it is now. */
+function loopOf(song: string | null, plays: boolean, held: Held | null): Loop {
+  if (!plays || song === null) return 'idle'
+  if (held?.song === song) return held.state === 'waiting' ? 'waiting' : 'idle'
+  return 'running'
 }
 
-function tell(event: MoodEvent): void {
-  change({ mood: nextMood(seen.mood, event, Date.now()), told: true })
+/** The pet's mood: its loop from the player as usePlayer() reads it when the
+ * pet appears and follows it after, so whatever told what when, the pet plays
+ * the player as it is; and the moves that play once, from a new song and the
+ * moments no state holds (a like, a song that fails). */
+function useMood(): Mood {
+  const player = usePlayer()
+  const [mood, tell] = useReducer(moodAfter, RESTING)
+  const [held, setHeld] = useState<Held | null>(null)
+  const song = player?.song?.id ?? null
+  const plays = player?.playing ?? false
+  const read = player !== undefined
+  // A new song waves (the first the pet reads too: it waves hello). Not read
+  // yet, or never (private listening): the pet idles.
+  useEffect(() => {
+    if (read) tell({ type: 'track', song, playing: plays })
+  }, [read, song])
+  useEffect(() => {
+    const listening = [
+      songstress.hooks.onFavorite((item, event) => {
+        if (item.type === 'song' && event.favorite) tell({ type: 'liked', song: item.song.id })
+      }),
+      songstress.hooks.onPlaybackState((state, item) => {
+        if (state !== 'waiting' && state !== 'failed') return
+        setHeld({ song: item?.id ?? null, state })
+        if (state === 'failed') tell({ type: 'failed' })
+      }),
+      // The app tells no play when a song that was loading starts to sound.
+      songstress.hooks.onProgress(() => setHeld(null)),
+    ]
+    return () => {
+      for (const listener of listening) listener.dispose()
+    }
+  }, [])
+  // A move that played once and is over is dropped, so a later loop does not play it again.
+  const over = mood.once !== null && Date.now() >= mood.until
+  return { ...mood, once: over ? null : mood.once, loop: loopOf(song, plays, held) }
 }
 
-songstress.hooks.onTrackChange((song, state) => tell({ type: 'track', song: song?.id ?? null, playing: state.playing }))
-songstress.hooks.onPlay((song) => tell({ type: 'play', song: song.id }))
-songstress.hooks.onPause(() => tell({ type: 'pause' }))
-songstress.hooks.onProgress(() => tell({ type: 'progress' }))
-songstress.hooks.onPlaybackState((state) => {
-  if (state === 'waiting' || state === 'failed') tell({ type: state })
-})
-songstress.hooks.onFavorite((item, event) => {
-  if (item.type === 'song' && event.favorite) tell({ type: 'liked', song: item.song.id })
-})
-songstress.hooks.onMessage((message) => {
-  if (isChoiceMessage(message)) change({ prefs: message.prefs, pet: message.pet, known: true })
-})
-
-// The app may start this code again while the pet shows (Songstress 0.56.0
-// on the web did so after a page load and at a song change): the pet then
-// stays as the code that stopped last drew it until it is drawn anew. So the
-// code asks for it to be drawn anew each time it starts, with what it reads.
-songstress.ui.refresh({ overlay: 'pet' }).catch(() => undefined)
-
-/** The member's choice, from the store, when the server has not told it yet. */
-async function readChoice(): Promise<void> {
-  const [prefs, own] = await Promise.all([songstress.storage.get(KEYS.prefs), songstress.storage.get(KEYS.pets)])
-  if (seen.known) return
-  const read = readPrefs(prefs)
-  change({ prefs: read, pet: chosenPet(read, readOwnPets(own)), known: true })
-}
-
-/** What plays now, when no hook told it yet: a pet that appears waves hello. */
-async function readPlayer(): Promise<void> {
-  const state = await songstress.player.getState()
-  if (!seen.told) tell({ type: 'track', song: state.song?.id ?? null, playing: state.playing })
+/** The member's pet, size and showing: from the store, and as the server
+ * tells it when the Pets page changes it. */
+function useChoice() {
+  const [stored] = useStored<unknown>(KEYS.prefs, null)
+  const [own] = useStored<unknown>(KEYS.pets, null)
+  const [told, setTold] = useState<Pick<ChoiceMessage, 'prefs' | 'pet'> | null>(null)
+  useEffect(() => {
+    const listener = songstress.hooks.onMessage((message) => {
+      if (isChoiceMessage(message)) setTold({ prefs: message.prefs, pet: message.pet })
+    })
+    return () => listener.dispose()
+  }, [])
+  if (told) return told
+  const prefs = readPrefs(stored)
+  return { prefs, pet: chosenPet(prefs, readOwnPets(own)) }
 }
 
 function PetOverlay() {
-  const [now, setNow] = useState(seen)
-  useEffect(() => {
-    const watcher = () => setNow(seen)
-    watchers.add(watcher)
-    if (!seen.known) readChoice().catch(() => undefined)
-    // Private listening answers not-available: the pet idles.
-    if (!seen.told) readPlayer().catch(() => undefined)
-    return () => {
-      watchers.delete(watcher)
-    }
-  }, [])
-  if (!now.prefs.shown) return null
-  const play = playing(now.mood)
+  const mood = useMood()
+  const { prefs, pet } = useChoice()
+  if (!prefs.shown) return null
+  const play = playing(mood)
   const sprite = (
     <Sprite
       key={play.key}
-      source={now.pet.source}
+      source={pet.source}
       frameWidth={CELL.width}
       frameHeight={CELL.height}
       row={play.row}
@@ -97,13 +105,13 @@ function PetOverlay() {
       loop={play.loop}
       then={play.then}
       width="fill"
-      grow={now.prefs.size === 'small'}
+      grow={prefs.size === 'small'}
     />
   )
   // The box is a cell's size: large fills it, medium leaves a step of room
   // around it, small takes half of it, beside an empty half.
-  if (now.prefs.size === 'large') return sprite
-  if (now.prefs.size === 'medium') return <Stack padding="large">{sprite}</Stack>
+  if (prefs.size === 'large') return sprite
+  if (prefs.size === 'medium') return <Stack padding="large">{sprite}</Stack>
   return (
     <HStack gap="none" wrap={false}>
       <Spacer grow />

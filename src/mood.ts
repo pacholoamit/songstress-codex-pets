@@ -6,7 +6,7 @@
 
 import { animation, type Animation, type Move } from './format'
 
-type Loop = 'idle' | 'running' | 'waiting'
+export type Loop = 'idle' | 'running' | 'waiting'
 type Once = 'waving' | 'jumping' | 'failed'
 
 export interface Mood {
