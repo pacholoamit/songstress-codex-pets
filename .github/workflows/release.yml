@@ -1,0 +1,49 @@
+# Releases the extension when a tag v<version> (or <version>) is pushed: holds the tag to
+# songstress.json, checks, tests and packs, then publishes a GitHub release
+# that carries the package, <id>-<version>.songstress, as its one asset, with
+# an attestation of where it was built. A Songstress server installs from the
+# repository's releases; the release must not be changed afterwards.
+name: Release
+
+on:
+  push:
+    tags: ['v*', '[0-9]*']
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: The tag is the manifest's version
+        id: package
+        run: |
+          id="$(node -p "require('./songstress.json').id")"
+          version="$(node -p "require('./songstress.json').version")"
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, and songstress.json says version $version. Tag v$version instead."
+            exit 1
+          fi
+          echo "file=$id-$version.songstress" >> "$GITHUB_OUTPUT"
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run check
+      - run: npm run build
+      - run: npm run package
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ steps.package.outputs.file }}
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.package.outputs.file }}
+        run: gh release create "$GITHUB_REF_NAME" "$FILE" --verify-tag --generate-notes

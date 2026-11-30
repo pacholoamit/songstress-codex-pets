@@ -1,0 +1,24 @@
+{
+  "name": "pacholoamit.codex-pets",
+  "private": true,
+  "description": "A pet in the Codex pet format lives above the app and reacts to the music: Prince, Reyna, or a pet of your own.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "songstress dev",
+    "check": "songstress check",
+    "build": "songstress build",
+    "package": "songstress pack",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "songstress": "^0.1.14",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

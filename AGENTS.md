@@ -1,0 +1,15 @@
+# Notes for coding agents
+
+This repository is a Songstress extension. Read `node_modules/songstress/SPEC.md` before changing how one works: it is the whole format. How to build, check, pack and release one is in `.claude/skills/songstress-extensions/SKILL.md`, which Claude Code loads as a skill and any other agent can read.
+
+- **The manifest declares, code attaches.** Whatever the code registers (a hook, a command, a provider, a setting) is in `songstress.json` first, with the permission it needs and a reason in plain words. `npm run check` says what is missing.
+- **The sandbox has no `fetch`, no Node and no DOM.** The types refuse them. The network is `songstress.net.fetch`, and it reaches only the hosts the manifest's `network` permission names.
+- **The code is parts.** Each feature is a module of its own beside its test (`src/<part>.ts`, `src/<part>.test.ts`; `.tsx` for one that draws components), and an entry a side (`src/server.ts`, `src/client.ts`) imports them. Add a feature the same way, and import it from its entry.
+- **Pages and panels are drawn from components.** In a `.tsx` file, JSX of `songstress/ui`'s components (`Stack`, `Text`, `Button`, `List`, `SongItem`...): Songstress's own parts, in its own look, never a colour, a font or a pixel of the extension's. In client code a component keeps state (`useState`, `useStored`) and a handler is a function; a server file that draws JSX starts with `/** @jsxImportSource songstress/ui/server */`, and its handlers are actions.
+- **Nothing lasts in a variable.** Songstress starts the entry when it is needed and may stop it when it is idle. Register everything at the top level of each part, and keep state in `songstress.storage`. A phone stops client code while the app is behind, so a page still open starts again at its first state when it comes back: what must last is kept with `useStored`.
+- **Test as Songstress calls.** `createMockHost` from `songstress/testing` fires a hook (`emit`), runs a command (`run`), renders a page, panel or status item as every app reads it (`render`), mounts one to press what it shows (`mount`), runs a job (`runJob`), calls a route (`request`) and asks a provider (`provider`), and refuses what the manifest does not declare or permit.
+- **Only JSON crosses** between an extension and Songstress: no function, no date object, no binary value. (A component's function handler stays in the app's sandbox: only its id crosses.)
+- **Never log a token or a secret setting.**
+- **The id never changes** once an extension is released. Its version moves with every release, and `CHANGELOG.md` says why.
+- **`engines.songstress` asks for what the code uses.** `npm run check` warns (`ENGINE_FIELD_NEWER`, `ENGINE_CALL_NEWER`, `ENGINE_UI_NEWER`) of a field, a call, or a component, a hook or a node of the interface that hosts carry out only from a later API version: raise the range to the one it names.
+- Before you finish: `npm run typecheck`, `npm run test`, `npm run check` with no warning.
