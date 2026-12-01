@@ -2,7 +2,6 @@ import { SongstressError } from 'songstress'
 import { createMockHost, type MockHost } from 'songstress/testing'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import manifest from '../songstress.json'
-import { BUILT_IN, type ChoiceMessage, type Prefs } from './pets'
 import { player, row, song, spriteIn } from './testing'
 
 // The overlay is mounted as the web app mounts it, and told what the client
@@ -113,29 +112,36 @@ it('idles, and never waves, for a member who listens privately', async () => {
   await vi.waitFor(() => expect(spriteIn(pet.tree)).toMatchObject({ row: row('idle'), loop: true }))
 })
 
-const choice = (prefs: Prefs, pet = BUILT_IN[1]): ChoiceMessage => ({ kind: 'choice', prefs, pet })
-
-it('takes the pet, the size and the showing the server tells', async () => {
+it('follows the pet, the size and the showing the member chooses on any app, as the store changes', async () => {
   await start()
   const pet = await host.mount('overlay', 'pet')
-  await host.emit('onMessage', JSON.parse(JSON.stringify(choice({ pet: 'reyna', size: 'large', shown: true }))))
-  await vi.waitFor(() => expect(spriteIn(pet.tree)?.source).toEqual({ asset: 'assets/reyna/spritesheet.webp' }))
+  await vi.waitFor(() => expect(spriteIn(pet.tree)?.source).toEqual({ asset: 'assets/prince/spritesheet.webp' }))
+  // The Pets page's command keeps the choice in the member's store: the overlay follows it, no message needed.
+  await host.setStored('prefs', { pet: 'reyna', size: 'large', shown: true })
+  expect(spriteIn(pet.tree)?.source).toEqual({ asset: 'assets/reyna/spritesheet.webp' })
   // Large: the sprite fills the box, alone.
   const large = pet.tree as { tree: { children: { type: string; width?: string }[] } }
   expect(large.tree.children).toMatchObject([{ type: 'sprite', width: 'fill' }])
 
-  await host.emit('onMessage', JSON.parse(JSON.stringify(choice({ pet: 'reyna', size: 'medium', shown: true }))))
-  await vi.waitFor(() => expect(pet.tree).toMatchObject({ tree: { children: [{ type: 'stack', padding: 'large' }] } }))
+  await host.setStored('prefs', { pet: 'reyna', size: 'medium', shown: true })
+  expect(pet.tree).toMatchObject({ tree: { children: [{ type: 'stack', padding: 'large' }] } })
 
-  await host.emit('onMessage', JSON.parse(JSON.stringify(choice({ pet: 'reyna', size: 'small', shown: true }))))
-  await vi.waitFor(() =>
-    expect(pet.tree).toMatchObject({
-      tree: { children: [{ type: 'stack', direction: 'horizontal', gap: 'none', children: [{ type: 'spacer', grow: true }, { type: 'sprite', grow: true }] }] },
-    }),
-  )
+  await host.setStored('prefs', { pet: 'reyna', size: 'small', shown: true })
+  expect(pet.tree).toMatchObject({
+    tree: { children: [{ type: 'stack', direction: 'horizontal', gap: 'none', children: [{ type: 'spacer', grow: true }, { type: 'sprite', grow: true }] }] },
+  })
 
-  await host.emit('onMessage', JSON.parse(JSON.stringify(choice({ pet: 'reyna', size: 'small', shown: false }))))
-  await vi.waitFor(() => expect(spriteIn(pet.tree)).toBeNull())
+  await host.setStored('prefs', { pet: 'reyna', size: 'small', shown: false })
+  expect(spriteIn(pet.tree)).toBeNull()
+})
+
+it('catches up with a choice its app never heard when the app reconnects', async () => {
+  await start()
+  const pet = await host.mount('overlay', 'pet')
+  await vi.waitFor(() => expect(spriteIn(pet.tree)?.source).toEqual({ asset: 'assets/prince/spritesheet.webp' }))
+  await host.setStored('prefs', { pet: 'reyna', size: 'medium', shown: true }, { missed: true })
+  await host.reconnect()
+  expect(spriteIn(pet.tree)?.source).toEqual({ asset: 'assets/reyna/spritesheet.webp' })
 })
 
 it('reads the choice from the store when it starts, a pet of the member’s own among them', async () => {

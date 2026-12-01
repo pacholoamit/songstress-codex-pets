@@ -67,7 +67,9 @@ it('adds a pet from its sheet and its pet.json, chooses it, and draws it everywh
   const drawn = await host.render('page', 'pets')
   expect(wordsIn(drawn)).toEqual(expect.arrayContaining(['Luna', 'Yours', 'Luna is with you', 'Remove Luna', 'Choose Prince']))
   expect(spriteIn(await host.render('status', 'pet'))?.source).toEqual({ file: `pets/${id}/spritesheet.webp` })
-  expect(host.posts.at(-1)?.message).toMatchObject({ prefs: { pet: id }, pet: { name: 'Luna', source: { file: `pets/${id}/spritesheet.webp` } } })
+  const kept = (key: string) => host.calls.filter((call) => call.member === 'storage.set' && call.args[0] === key).at(-1)?.args[1]
+  expect(kept('prefs')).toMatchObject({ pet: id })
+  expect(kept('pets')).toMatchObject([{ id, name: 'Luna', file: `pets/${id}/spritesheet.webp` }])
 })
 
 it('asks the name when no pet.json came with the sheet, then adds it', async () => {

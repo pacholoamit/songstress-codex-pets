@@ -17,6 +17,9 @@ beforeEach(async () => {
 
 afterEach(() => host.remove())
 
+/** What the server code last kept under `key` for the member. */
+const stored = (key: string) => host.calls.filter((call) => call.member === 'storage.set' && call.args[0] === key).at(-1)?.args[1]
+
 const phone: ClientInfo = { platform: 'ios', ui: 3, capabilities: { clientCode: false, views: false, canvas: false, overlays: false, inAppViews: false } }
 
 async function page(client?: ClientInfo) {
@@ -65,10 +68,12 @@ it('says on a phone that the pet sits in the player there', async () => {
   expect(words).toContain('This app shows your pet in the player only. It walks above the pages in the web and desktop apps.')
 })
 
-it('chooses another pet, and tells every app of the member', async () => {
+it('chooses another pet, kept in the member’s store that every app of theirs follows', async () => {
   const pets = await host.mount('page', 'pets')
   expect(await carry(await pets.press('Choose Reyna'))).toMatchObject({ action: { type: 'refresh' } })
-  expect(host.posts.at(-1)).toMatchObject({ userId: 'member', message: { kind: 'choice', prefs: { pet: 'reyna' }, pet: { name: 'Reyna' } } })
+  expect(stored('prefs')).toMatchObject({ pet: 'reyna' })
+  // No message carries it: the overlay reads the store (SDK 0.1.16).
+  expect(host.posts).toEqual([])
   expect(wordsIn(await page())).toEqual(expect.arrayContaining(['Reyna is with you', 'Choose Prince']))
   expect(spriteIn(await host.render('status', 'pet'))?.source).toEqual({ asset: 'assets/reyna/spritesheet.webp' })
 })
@@ -78,7 +83,7 @@ it('changes the size, and hides and shows the pet on every device', async () => 
   await carry(await pets.change('Size', 'large'))
   await carry(await pets.change('Show the pet', false))
   expect(host.surface('member').overlays).toEqual({ pet: false })
-  expect(host.posts.at(-1)?.message).toMatchObject({ prefs: { pet: 'prince', size: 'large', shown: false } })
+  expect(stored('prefs')).toEqual({ pet: 'prince', size: 'large', shown: false })
   const tree = await page()
   expect(nodesIn(tree, 'segmented')).toMatchObject([{ value: 'large' }])
   expect(nodesIn(tree, 'switch')).toMatchObject([{ value: false }])

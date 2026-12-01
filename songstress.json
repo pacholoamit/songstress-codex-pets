@@ -3,10 +3,10 @@
   "manifestVersion": 1,
   "id": "pacholoamit.codex-pets",
   "name": "Codex Pets",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A pet in the Codex pet format lives above the app and reacts to the music: Prince, Reyna, or a pet of your own.",
   "engines": {
-    "songstress": "^0.1.14"
+    "songstress": "^0.1.16"
   },
   "license": "MIT",
   "repository": "https://github.com/pacholoamit/songstress-codex-pets",
@@ -23,7 +23,7 @@
     "client": "dist/client.js"
   },
   "hooks": {
-    "client": ["onPlay", "onPause", "onTrackChange", "onProgress", "onPlaybackState", "onFavorite", "onMessage"]
+    "client": ["onPlay", "onPause", "onTrackChange", "onProgress", "onPlaybackState", "onFavorite"]
   },
   "permissions": {
     "storage": {

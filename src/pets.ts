@@ -85,16 +85,3 @@ export function readOwnPets(stored: unknown): OwnPet[] {
       typeof pet === 'object' && pet !== null && ['id', 'name', 'file'].every((key) => typeof (pet as Record<string, unknown>)[key] === 'string'),
   )
 }
-
-/** What the server tells a member's open apps after their choice changed. */
-export interface ChoiceMessage {
-  kind: 'choice'
-  prefs: Prefs
-  pet: Pet
-}
-
-/** The message, when a value is one. */
-export function isChoiceMessage(value: unknown): value is ChoiceMessage {
-  const message = value as Partial<ChoiceMessage> | null
-  return typeof message === 'object' && message !== null && message.kind === 'choice' && typeof message.pet?.id === 'string'
-}

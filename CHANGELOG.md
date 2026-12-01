@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- **The pet follows your choice at once, in every app.** Choose a pet, its size or whether it shows on the Pets page
+  and the pet above the app changes with it, in this app and in your others, even when the app missed the moment
+  (it was behind, or its connection dropped): the choice lives in your store, which Songstress keeps live (a stored
+  store, extension API 0.1.16), instead of a message only an app open at that moment heard. Before, the pet could
+  stay the one you had until the app was reloaded.
+- Asks for Songstress with extension API 0.1.16 (`"songstress": "^0.1.16"`).
+
 ## 0.1.1
 
 - The pet reads what plays and the member's choice each time it appears, the SDK's way (`usePlayer()` and

@@ -7,15 +7,16 @@
 //
 // Everything it shows is read when it appears, each time its code starts (the
 // app may start it again at any time): the player through usePlayer(), the
-// member's choice of pet, size and showing through useStored(), which the
-// server tells again when the Pets page changes it. Only the moves that play
-// once come from hooks, and a start loses nothing but one of those.
+// member's choice of pet, size and showing from the store, which follows each
+// change the Pets page makes on any app of theirs (a stored store, SDK
+// 0.1.16). Only the moves that play once come from hooks, and a start loses
+// nothing but one of those.
 
 import { songstress } from 'songstress/client'
-import { HStack, Spacer, Sprite, Stack, useEffect, usePlayer, useReducer, useState, useStored } from 'songstress/ui'
+import { HStack, Spacer, Sprite, Stack, createStoredStore, shallow, useEffect, usePlayer, useReducer, useState, useStore, useStored } from 'songstress/ui'
 import { CELL } from './format'
 import { RESTING, nextMood, playing, type Loop, type Mood, type MoodEvent } from './mood'
-import { KEYS, chosenPet, isChoiceMessage, readOwnPets, readPrefs, type ChoiceMessage } from './pets'
+import { DEFAULT_PREFS, KEYS, chosenPet, readOwnPets, readPrefs } from './pets'
 
 const moodAfter = (mood: Mood, event: MoodEvent): Mood => nextMood(mood, event, Date.now())
 
@@ -71,21 +72,14 @@ function useMood(): Mood {
   return { ...mood, once: over ? null : mood.once, loop: loopOf(song, plays, held) }
 }
 
-/** The member's pet, size and showing: from the store, and as the server
- * tells it when the Pets page changes it. */
+/** The member's choice, kept in their part of the store, where the server's code writes it. */
+const prefs = createStoredStore(KEYS.prefs, DEFAULT_PREFS)
+
+/** The member's pet, size and showing, as the store holds them now. */
 function useChoice() {
-  const [stored] = useStored<unknown>(KEYS.prefs, null)
+  const chosen = useStore(prefs, readPrefs, shallow)
   const [own] = useStored<unknown>(KEYS.pets, null)
-  const [told, setTold] = useState<Pick<ChoiceMessage, 'prefs' | 'pet'> | null>(null)
-  useEffect(() => {
-    const listener = songstress.hooks.onMessage((message) => {
-      if (isChoiceMessage(message)) setTold({ prefs: message.prefs, pet: message.pet })
-    })
-    return () => listener.dispose()
-  }, [])
-  if (told) return told
-  const prefs = readPrefs(stored)
-  return { prefs, pet: chosenPet(prefs, readOwnPets(own)) }
+  return { prefs: chosen, pet: chosenPet(chosen, readOwnPets(own)) }
 }
 
 function PetOverlay() {
