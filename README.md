@@ -1,3 +1,6 @@
+Codex Pets is now an official Songstress extension, `songstress.codex-pets`: in **Manage ▸ Extensions**, select **Browse all**, open **Codex Pets** and select **Install**. To a server it is a different extension from this one: remove `pacholoamit.codex-pets`, install the official one and choose your pet again. Its code is in [pacholoamit/songstress-extensions](https://github.com/pacholoamit/songstress-extensions/tree/main/extensions/codex-pets).
+This repository is kept for its history.
+
 # Codex Pets
 
 A pet in the Codex pet format lives in [Songstress](https://songstress.app), the self-hosted music server, and reacts
