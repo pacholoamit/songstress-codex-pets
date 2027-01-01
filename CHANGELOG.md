@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- **It has an icon**, Prince, the same as the official Codex Pets', where Songstress showed a blank puzzle piece.
+
 ## 0.2.0
 
 - **The pet follows your choice at once, in every app.** Choose a pet, its size or whether it shows on the Pets page
